@@ -17,7 +17,8 @@
     <ApplicationId>com.sbokatuk.ffmpegkit.devicetests</ApplicationId>
     <ApplicationVersion>1</ApplicationVersion>
     <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
-    <SupportedOSPlatformVersion>13.0</SupportedOSPlatformVersion>
+    <!-- The FFmpegKit 8.1.3 frameworks declare iOS 15.0; an app cannot claim less than they do. -->
+    <SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
 
     <!--
       The smoke tests report through stdout, which the runner script streams back with

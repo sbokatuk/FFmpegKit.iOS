@@ -3,7 +3,8 @@
 [![NuGet](https://img.shields.io/nuget/v/FFmpegKit.Net.Video.iOS?label=nuget)](https://www.nuget.org/packages/FFmpegKit.Net.Video.iOS)
 [![release](https://github.com/sbokatuk/FFmpegKit.iOS/actions/workflows/release.yml/badge.svg)](https://github.com/sbokatuk/FFmpegKit.iOS/actions/workflows/release.yml)
 [![Targets: net8.0 | net9.0 | net10.0](https://img.shields.io/badge/targets-net8.0%20%7C%20net9.0%20%7C%20net10.0-512BD4)](#installation)
-[![ffmpeg 8.1.2](https://img.shields.io/badge/ffmpeg-8.1.2-632CA6)](#about)
+[![ffmpeg 8.1.3](https://img.shields.io/badge/ffmpeg-8.1.3-632CA6)](#about)
+[![iOS 15.0+](https://img.shields.io/badge/iOS-15.0%2B-lightgrey)](#about)
 [![Licence: MIT AND LGPL-3.0 or GPL-3.0](https://img.shields.io/badge/licence-MIT%20AND%20LGPL--3.0%20or%20GPL--3.0-orange)](#license)
 
 .NET for iOS and .NET MAUI bindings for the native **FFmpegKit** library.
@@ -18,6 +19,8 @@ This repository contains .NET bindings on top of the FFmpegKit `.xcframework` bu
 
 Packages target `net8.0-ios18.0`, `net9.0-ios18.0` and `net10.0-ios26.0`.
 
+**Apps need iOS 15.0 or later** (`SupportedOSPlatformVersion` 15.0) from `8.1.3.1` on. That is the minimum the FFmpegKit 8.1.3 frameworks themselves declare — upstream raised it from 12.1, both in each framework's `MinimumOSVersion` and in the binaries' build version — so an app with a lower deployment target would embed frameworks that are not built for the older iOS versions it claims to support. `8.1.2.3` is the last version for iOS 12.2–14.x.
+
 Each .NET SDK's iOS workload supports only two target frameworks — the .NET 9 band ships `net8` and `net9`, the .NET 10 band ships `net9` and `net10` — so no single `dotnet pack` can produce all three. [`BuildNugets.sh`](build/BuildNugets.sh) packs once per band and [`build/merge-packages.py`](build/merge-packages.py) merges the `lib/` trees and nuspec dependency groups into one package per variant.
 
 ### Where the native binaries come from
@@ -30,7 +33,7 @@ FFmpegKit has several relevant repositories, and only one of them still ships us
 | [`arthenica/ffmpeg-kit-next`](https://github.com/arthenica/ffmpeg-kit-next) | active, the official continuation | none — source only |
 | [`ffmpegkit-maintained/ffmpeg`](https://github.com/ffmpegkit-maintained/ffmpeg) | active community fork | none — **Android `.aar` only**, nothing for Apple platforms |
 | [`ffmpegkit-maintained/ffmpeg-kit-ios-full`](https://github.com/ffmpegkit-maintained/ffmpeg-kit-ios-full) | stale | yes, but FFmpeg **6.0**, `full-gpl` only, no releases or tags to pin |
-| [`sk3llo/ffmpeg_kit_flutter`](https://github.com/sk3llo/ffmpeg_kit_flutter) | active | **yes** — all eight variants, currently `8.1.2` |
+| [`sk3llo/ffmpeg_kit_flutter`](https://github.com/sk3llo/ffmpeg_kit_flutter) | active | **yes** — all eight variants, currently `8.1.3` |
 
 Note that this is *not* the same source as the Android bindings use: [`FFmpegKit.Android`](https://github.com/sbokatuk/FFmpegKit.Android) takes its `.aar` files from `ffmpegkit-maintained/ffmpeg` via Maven Central, and that fork does not build for Apple platforms.
 
@@ -38,7 +41,7 @@ Releases there are tagged `<version>-<variant>` and carry each xcframework as a 
 
 The version is set by `FFmpegKitNativeVersion` in [`Directory.Build.props`](Directory.Build.props), which `FetchXcFrameworks.sh` reads, so the download and the frameworks the project expects cannot drift apart.
 
-The fork currently publishes four FFmpeg lines, each with all eight variants:
+The fork currently publishes five FFmpeg lines, each with all eight variants:
 
 | FFmpeg |
 | --- |
@@ -46,17 +49,20 @@ The fork currently publishes four FFmpeg lines, each with all eight variants:
 | `8.0.0` |
 | `8.1.1` |
 | `8.1.2` |
+| `8.1.3` |
 
 Each carries a device slice and a simulator slice. The exact architectures are upstream's to decide and have changed within a version: `8.1.2` shipped a device slice of `arm64 + arm64e` and was later rebuilt as `arm64` alone. The package tests therefore assert the *shape* — one device slice, one simulator slice, both iOS, no macOS — rather than specific names.
 
-Upstream also ships a macOS slice in each xcframework. It is stripped on download: it cannot be reached from a `net*-ios` binding, but it would still be embedded in the package once per target framework. Keeping it would push the `FullGpl` package past nuget.org's 250 MB limit. If you need macOS or Mac Catalyst, note that **no Mac Catalyst slice is published at all**, so that would need a different source.
+Upstream also ships a macOS slice in each xcframework. It is stripped on download: it cannot be reached from a `net*-ios` binding, but it would still be embedded in the package once per target framework. Keeping it would push the `FullGpl` package past nuget.org's 250 MiB (262,144,000-byte) limit. If you need macOS or Mac Catalyst, note that **no Mac Catalyst slice is published at all**, so that would need a different source.
+
+From `8.1.3` upstream also ships a `dSYMs/` directory in every slice, advertised through `DebugSymbolsPath` in each xcframework's `Info.plist`. Both are stripped on download too, for the same reason: they would add about 20 MB per target framework to `FullGpl`, and the iOS SDK never picks them up — it looks for a dSYM *beside* the framework, not under `DebugSymbolsPath` — so a consuming app gains nothing from them. `8.1.2` shipped without them, so the packaged frameworks are shaped as they were before.
 
 ### Versioning
 
 Package versions are **`<ffmpeg version>.<binding revision>`**:
 
 ```
-8.1.2.1
+8.1.3.1
 └───┬─┘ └┬┘
     │    └─ binding revision — this repository
     └────── FFmpeg version — the native build inside the package
@@ -64,9 +70,9 @@ Package versions are **`<ffmpeg version>.<binding revision>`**:
 
 The first three components name the FFmpeg build the package contains, which is also the version [`FetchXcFrameworks.sh`](build/FetchXcFrameworks.sh) downloads and what upstream tags its releases with. The fourth belongs to this repository and increments whenever the bindings or packaging change while the native binaries stay put — `8.1.2.1` and `8.1.2.2` are the same FFmpeg with different bindings.
 
-A floating range such as `8.1.2.*` therefore always resolves to the newest bindings for that exact FFmpeg build and never crosses onto another one. Pin an exact version instead if you would rather approve every binding update yourself.
+A floating range such as `8.1.3.*` therefore always resolves to the newest bindings for that exact FFmpeg build and never crosses onto another one. Pin an exact version instead if you would rather approve every binding update yourself.
 
-> The [Android bindings](https://github.com/sbokatuk/FFmpegKit.Android) use the same scheme, and currently track the same FFmpeg line — `8.1.2` on both. The **binding revisions advance independently**, so the fourth component will differ between the two. They also wrap different upstream FFmpegKit builds, so the APIs are not identical.
+> The [Android bindings](https://github.com/sbokatuk/FFmpegKit.Android) use the same scheme, and currently track the same FFmpeg line — `8.1.3` on both. The **binding revisions advance independently**, so the fourth component will differ between the two. They also wrap different upstream FFmpegKit builds, so the APIs are not identical.
 
 ### Releasing an older line
 
@@ -119,7 +125,7 @@ Install the package via NuGet. There are various packages depending on what you 
 | FFmpegKit.Net.MinGpl.iOS | [![NuGet](https://img.shields.io/nuget/v/FFmpegKit.Net.MinGpl.iOS.svg?label=NuGet)](https://www.nuget.org/packages/FFmpegKit.Net.MinGpl.iOS) |
 | FFmpegKit.Net.Video.iOS | [![NuGet](https://img.shields.io/nuget/v/FFmpegKit.Net.Video.iOS.svg?label=NuGet)](https://www.nuget.org/packages/FFmpegKit.Net.Video.iOS) |
 
-A package version is its FFmpeg version plus a binding revision — see [Versioning](#versioning). `8.1.2.*` floats to the newest bindings for FFmpeg `8.1.2` without ever crossing onto another FFmpeg build.
+A package version is its FFmpeg version plus a binding revision — see [Versioning](#versioning). `8.1.3.*` floats to the newest bindings for FFmpeg `8.1.3` without ever crossing onto another FFmpeg build.
 
 ### Migrating from `FFmpegKit.FullGpl.iOS` / `FFmpegKit.Video.iOS`
 
@@ -127,7 +133,7 @@ These packages replace the older `FFmpegKit.<Variant>.iOS` ones. Change the pack
 
 ```diff
 -<PackageReference Include="FFmpegKit.FullGpl.iOS" Version="4.5.1-beta2" />
-+<PackageReference Include="FFmpegKit.Net.FullGpl.iOS" Version="8.1.2" />
++<PackageReference Include="FFmpegKit.Net.FullGpl.iOS" Version="8.1.3.1" />
 ```
 
 **The `Ffmpegkit.Ios` namespace is unchanged**, so your `using` directives and calls stay as they are. It deliberately does not follow the package name: a namespace rooted at `FFmpegKit` containing a type also called `FFmpegKit` makes `FFmpegKit.Execute(...)` resolve the namespace instead of the class and fail to compile.
@@ -188,6 +194,8 @@ The package ships a `buildTransitive` target that defaults consuming apps (inclu
 
 `partial-static`, which the [macOS binding](https://github.com/sbokatuk/FFmpegKit.Mac) defaults to for the equivalent failure, is not usable on iOS — it produces duplicate-symbol link errors against `Microsoft.iOS.registrar.a`.
 
+**A net8 app using Shell hangs at launch on iOS 26.0.** The app shows a black screen at 100% CPU. It's a bug in `Microsoft.Maui.Controls`, seen in apps built with Xcode 26 and fixed in 9.0.110 by [dotnet/maui#31149](https://github.com/dotnet/maui/pull/31149). This package can't work around it, and 8.0.100, the last 8.0.x, doesn't have the fix. iOS 26.5 and 27.0 aren't affected. On net9, use Controls 9.0.110 or newer. On net8, subclass `ShellItemRenderer` and override `TabBarHidden` to forward only real changes, returning the subclass from `ShellRenderer.CreateShellItemRenderer`. Setting `UIDesignRequiresCompatibility` to `true` in `Info.plist` also works, but it changes the look of the whole app.
+
 ## Building
 
 ### Prerequisites
@@ -209,13 +217,13 @@ Python 3 is also needed, for the xcframework slice stripping and the package mer
 ```sh
 ./build/FetchXcFrameworks.sh          # downloads the xcframeworks (~1 GB for all eight)
 ./build/BuildNugets.sh                # packs all 8 variants into ./artifacts
-./build/BuildNugets.sh 8.1.2-rc.1     # ...or with an explicit package version
+./build/BuildNugets.sh 8.1.3.1-local.1 # ...or with an explicit package version
 ```
 
 `FetchXcFrameworks.sh` reads the FFmpegKit version from `FFmpegKitNativeVersion` in `Directory.Build.props`, the same property the `.csproj` uses to locate the frameworks, so the two cannot drift apart. Pass a version to override it, and a variant to fetch just one:
 
 ```sh
-./build/FetchXcFrameworks.sh 8.1.2 Video
+./build/FetchXcFrameworks.sh 8.1.3 Video
 ```
 
 ### A single variant
@@ -235,7 +243,7 @@ Only needed when bumping to a newer native FFmpegKit version. The binding is gen
 ```sh
 # Stage the public headers from the device slice
 mkdir -p Headers
-cp -R src/FFmpegKit.iOS/libs/Video/ffmpegkit.xcframework/ios-arm64_arm64e/ffmpegkit.framework/Headers/* Headers/
+cp -R src/FFmpegKit.iOS/libs/Video/ffmpegkit.xcframework/ios-arm64/ffmpegkit.framework/Headers/* Headers/
 
 # Sharpie must be pointed at an umbrella header. FFmpegKit.h alone only pulls in a fraction of
 # the API - binding just that is how the previous binding ended up missing FFmpegKitConfig,
@@ -261,7 +269,7 @@ FFMPEGKIT_VARIANTS=Video dotnet test tests/FFmpegKit.iOS.PackageTests   # ...or 
 **Simulator smoke tests** build an app against the packed package and run real FFmpeg commands on a booted simulator, which is the only way to prove the native frameworks actually link and load:
 
 ```sh
-./.github/scripts/run-simulator-tests.sh Video 8.1.2 net10.0-ios26.0
+./.github/scripts/run-simulator-tests.sh Video 8.1.3.1-local.1 net10.0-ios26.0
 ```
 
 ## CI
@@ -277,4 +285,4 @@ Note that prereleases pushed to nuget.org cannot be deleted, only unlisted — e
 
 ### Package size
 
-The `-gpl` variants are large: `FullGpl` packs to roughly 230 MB against nuget.org's **250 MB** limit, because the native payload is embedded once per target framework. If a future FFmpegKit release grows the binaries enough to cross that line, the options are to drop the (end-of-life) `net8.0-ios` target, or to thin the simulator slice to `arm64` only — which costs iOS Simulator support for anyone still on an Intel Mac.
+The `-gpl` variants are large: `FullGpl` `8.1.3.1` packs to 192,365,258 bytes against nuget.org's limit of **262,144,000 bytes** (250 MiB), because the native payload is embedded once per target framework. That is with upstream's dSYMs stripped (see [Where the native binaries come from](#where-the-native-binaries-come-from)); keeping them would make it 250,622,673 bytes. If a future FFmpegKit release grows the binaries enough to cross that line, the options are to drop the (end-of-life) `net8.0-ios` target, or to thin the simulator slice to `arm64` only — which costs iOS Simulator support for anyone still on an Intel Mac.

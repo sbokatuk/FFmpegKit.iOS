@@ -44,11 +44,12 @@
 		<ApplicationVersion>1</ApplicationVersion>
 
 		<!--
-		  12.2 is the floor the .NET 9 iOS SDK enforces; the bundled FFmpegKit frameworks
-		  themselves declare MinimumOSVersion 12.1, so the old 11.0 here was never actually
-		  satisfiable.
+		  15.0 is what the bundled FFmpegKit 8.1.3 frameworks declare (MinimumOSVersion and the
+		  binaries' build version); upstream raised it from 12.1, which is why this was 12.2 - the
+		  .NET 9 iOS SDK's own floor - until 8.1.3.1. An app cannot usefully claim less than the
+		  frameworks it embeds.
 		-->
-		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">12.2</SupportedOSPlatformVersion>
+		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
 		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">13.1</SupportedOSPlatformVersion>
 		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">21.0</SupportedOSPlatformVersion>
 		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</SupportedOSPlatformVersion>
@@ -110,7 +111,7 @@
 	  revision. Defaulting to the three-part FFmpegKitNativeVersion instead would let NuGet's
 	  lowest-match resolution prefer an older published revision (8.1.2.1) over the local pack
 	  (8.1.2.2), silently building the sample against a stale binding. Pass
-	  -p:FFmpegKitVersion=8.1.2-rc.1 to point it at a specific build.
+	  -p:FFmpegKitVersion=8.1.3.1-local.1 to point it at a specific build.
 
 	  It references the Full (LGPL) variant deliberately - swapping to a -gpl one would make the
 	  sample itself GPL-3.0.
