@@ -85,8 +85,8 @@ sha256_of() {
 # Each xcframework ships an ios device slice, an ios simulator slice and a macos one. The macos
 # slice is a third of the payload and is unreachable from a net*-ios binding, but it would still
 # be embedded in the package: the whole xcframework is zipped into the assembly's .resources.zip,
-# once per target framework. Three target frameworks x eight variants makes that the difference
-# between packages of ~120 MB and ~190 MB, against nuget.org's limit of 262,144,000 bytes.
+# once per target framework. With three target frameworks that is the difference between
+# FullGpl 8.1.3.1 packing to ~192 MB and to ~320 MB, against nuget.org's limit of 262,144,000 bytes.
 #
 # The slice directory alone cannot just be deleted - AvailableLibraries in Info.plist would still
 # advertise it, and the iOS SDK rejects an xcframework whose manifest points at a missing slice -

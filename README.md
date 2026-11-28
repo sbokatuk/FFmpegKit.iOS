@@ -261,7 +261,7 @@ Then reconcile `Binding/ApiDefinitions.cs` and `Binding/StructsAndEnums.cs` into
 **Package tests** run anywhere and inspect the packed `.nupkg` files — assembly present for every target framework, all eight xcframeworks with iOS device and simulator slices only, manifests consistent with the slices actually shipped, the GPL/LGPL split matching what the binaries contain, and nuspec metadata:
 
 ```sh
-./build/BuildNugets.sh                       # produce ./artifacts first
+./build/BuildNugets.sh 8.1.3.1-local.1       # produce ./artifacts first
 dotnet test tests/FFmpegKit.iOS.PackageTests
 FFMPEGKIT_VARIANTS=Video dotnet test tests/FFmpegKit.iOS.PackageTests   # ...or just one variant
 ```
