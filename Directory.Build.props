@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <!--
-      Package versions are <ffmpeg version>.<binding revision>, e.g. 8.1.2.1.
+      Package versions are <ffmpeg version>.<binding revision>, e.g. 8.1.3.1.
 
       The first three components are the FFmpeg build inside the package, which is also what
       upstream tags its releases with and what FetchXcFrameworks.sh downloads. The fourth belongs
@@ -12,8 +12,8 @@
       The Android bindings number their packages differently, so the two repositories' versions
       are not comparable - do not read one as newer than the other.
     -->
-    <FFmpegKitNativeVersion>8.1.2</FFmpegKitNativeVersion>
-    <FFmpegKitBindingRevision>3</FFmpegKitBindingRevision>
+    <FFmpegKitNativeVersion>8.1.3</FFmpegKitNativeVersion>
+    <FFmpegKitBindingRevision>1</FFmpegKitBindingRevision>
     <VersionPrefix>$(FFmpegKitNativeVersion).$(FFmpegKitBindingRevision)</VersionPrefix>
 
     <!-- Which FFmpegKit variant to build. CI builds each of these in turn. -->

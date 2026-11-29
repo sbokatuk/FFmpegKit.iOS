@@ -72,7 +72,7 @@ public class PackageLayoutTests
 
         foreach (var tfm in Packages.ExpectedTargetFrameworks)
         {
-            // Opened and released one at a time - three FullGpl payloads at once would be ~230 MB.
+            // Opened and released one at a time - three FullGpl payloads at once would be ~190 MB.
             using var payload = Packages.OpenNativePayload(package, variant, tfm);
             manifests.Add((tfm, payload.Entries
                 .Select(e => (e.FullName, e.Length))
@@ -123,7 +123,7 @@ public class PackageLayoutTests
             var slices = SlicesOf(payload, framework);
 
             // Device and simulator, and nothing else. A macos slice creeping back in would inflate
-            // the package by ~40% - and FullGpl already sits close to the 250 MB nuget.org limit.
+            // the package by ~40% - and FullGpl already sits at ~190 MB of nuget.org's 262,144,000-byte limit.
             // Checked by shape rather than by name: upstream renamed the device slice from
             // ios-arm64_arm64e to ios-arm64 when it rebuilt 8.1.2.
             Assert.All(slices, slice => Assert.True(
@@ -160,6 +160,40 @@ public class PackageLayoutTests
             {
                 Assert.Contains(slice, text, StringComparison.Ordinal);
             }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Packages.Variants), MemberType = typeof(Packages))]
+    public void Native_payload_carries_no_debug_symbols(string variant)
+    {
+        using var package = Packages.OpenPackage(variant);
+        using var payload = Packages.OpenNativePayload(package, variant, PayloadTargetFramework);
+
+        // From 8.1.3 upstream ships a dSYMs/ directory in every slice, advertised through
+        // DebugSymbolsPath. FetchXcFrameworks.sh strips both: they are ~20 MB per target framework
+        // in FullGpl (250.6 MB packed with them, 192.4 MB without), and the iOS SDK
+        // never reads DebugSymbolsPath, so a consuming app gains nothing from them.
+        var symbols = payload.Entries
+            .Select(e => e.FullName)
+            .Where(name => name.Split('/').Any(part =>
+                part == "dSYMs" || part.EndsWith(".dSYM", StringComparison.Ordinal)))
+            .Take(3)
+            .ToList();
+
+        Assert.True(
+            symbols.Count == 0,
+            $"{Packages.PackageId(variant)} carries debug symbols, e.g. {string.Join(", ", symbols)}.");
+
+        foreach (var framework in Packages.ExpectedXcFrameworks)
+        {
+            var manifest = payload.GetEntry($"{framework}.xcframework/Info.plist");
+            Assert.True(manifest is not null, $"{framework}.xcframework has no Info.plist.");
+
+            using var reader = new StreamReader(manifest!.Open());
+
+            // A manifest still pointing at the stripped directory is a malformed xcframework.
+            Assert.DoesNotContain("DebugSymbolsPath", reader.ReadToEnd(), StringComparison.Ordinal);
         }
     }
 

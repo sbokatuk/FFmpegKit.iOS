@@ -85,8 +85,8 @@ sha256_of() {
 # Each xcframework ships an ios device slice, an ios simulator slice and a macos one. The macos
 # slice is a third of the payload and is unreachable from a net*-ios binding, but it would still
 # be embedded in the package: the whole xcframework is zipped into the assembly's .resources.zip,
-# once per target framework. Three target frameworks x eight variants makes that the difference
-# between packages of ~120 MB and ~190 MB, against a 250 MB limit on nuget.org.
+# once per target framework. With three target frameworks that is the difference between
+# FullGpl 8.1.3.1 packing to ~192 MB and to ~320 MB, against nuget.org's limit of 262,144,000 bytes.
 #
 # The slice directory alone cannot just be deleted - AvailableLibraries in Info.plist would still
 # advertise it, and the iOS SDK rejects an xcframework whose manifest points at a missing slice -
@@ -120,6 +120,48 @@ for manifest in sorted(root.glob("*.xcframework/Info.plist")):
     plist["AvailableLibraries"] = keep
     with manifest.open("wb") as handle:
         plistlib.dump(plist, handle)
+PYTHON
+}
+
+# From 8.1.3 upstream ships a dSYMs/ directory inside every slice of every xcframework, and
+# advertises it through a DebugSymbolsPath key in Info.plist. Like the macos slice, it would be
+# embedded in the package once per target framework - about 19 MB per target framework for
+# FullGpl, which takes 8.1.3.1 from 192.4 MB to 250.6 MB packed against nuget.org's limit of
+# 262,144,000 bytes - and it buys a consuming app nothing: the iOS SDK looks for a dSYM beside
+# the framework (<slice>/ffmpegkit.framework.dSYM), not under DebugSymbolsPath, so it never picks
+# these up. 8.1.2 shipped without them, so stripping them keeps the payload what it was.
+#
+# DebugSymbolsPath is dropped together with the directory, for the same reason the slices are
+# rewritten above: a manifest that points at something missing is a malformed xcframework.
+strip_debug_symbols() {
+    python3 - "$1" <<'PYTHON'
+import plistlib
+import shutil
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+
+for manifest in sorted(root.glob("*.xcframework/Info.plist")):
+    with manifest.open("rb") as handle:
+        plist = plistlib.load(handle)
+
+    changed = False
+    for lib in plist.get("AvailableLibraries", []):
+        symbols = lib.pop("DebugSymbolsPath", None)
+        if symbols is not None:
+            shutil.rmtree(manifest.parent / lib["LibraryIdentifier"] / symbols, ignore_errors=True)
+            changed = True
+
+    if changed:
+        with manifest.open("wb") as handle:
+            plistlib.dump(plist, handle)
+
+# Whatever the manifest said, no debug symbols may survive: a dSYM left behind by a manifest that
+# did not name it would still be packed, and only the package tests would notice.
+leftovers = sorted(str(p.relative_to(root)) for p in root.rglob("*.dSYM"))
+if leftovers:
+    raise SystemExit("error: debug symbols left after stripping: " + ", ".join(leftovers))
 PYTHON
 }
 
@@ -174,6 +216,7 @@ for variant in $VARIANTS; do
     rm -rf "$target/__MACOSX"
 
     strip_non_ios_slices "$target"
+    strip_debug_symbols "$target"
 done
 
 echo "==> done"
