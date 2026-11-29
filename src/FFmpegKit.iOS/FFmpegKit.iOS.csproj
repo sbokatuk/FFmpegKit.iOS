@@ -170,10 +170,53 @@
       packing build/buildTransitive/Registrar.targets directly under its own name.
     -->
     <None Include="$(IntermediateOutputPath)buildTransitive/$(PackageId).targets" Pack="true" PackagePath="buildTransitive/" Visible="false" />
+
+    <!--
+      FFMPEGKIT001: warns consuming apps whose SupportedOSPlatformVersion is below what the bundled
+      frameworks require - see build/buildTransitive/MinimumOSVersion.targets for why. NuGet
+      auto-imports buildTransitive/<PackageId>.props as well as .targets, so the check rides in on
+      a generated .props and leaves the registrar .targets above untouched. The .props carries the
+      minimum read from the frameworks being packed and imports the check by relative path.
+    -->
+    <None Include="$(IntermediateOutputPath)buildTransitive/$(PackageId).props" Pack="true" PackagePath="buildTransitive/" Visible="false" />
+    <None Include="../../build/buildTransitive/MinimumOSVersion.targets" Pack="true" PackagePath="buildTransitive/FFmpegKit.Net.iOS.MinimumOSVersion.targets" Visible="false" />
   </ItemGroup>
 
   <Target Name="_StageRegistrarBuildTransitiveTarget" BeforeTargets="_GetPackageFiles">
     <Copy SourceFiles="../../build/buildTransitive/Registrar.targets" DestinationFiles="$(IntermediateOutputPath)buildTransitive/$(PackageId).targets" SkipUnchangedFiles="true" />
+  </Target>
+
+  <!--
+    Reads the minimum iOS version from the frameworks actually being packed - the highest
+    MinimumOSVersion any of them declares, device and simulator slices alike - rather than
+    writing it down: upstream sets it per release (8.1.2: 12.1, 8.1.3: 15.0), and an older line
+    packed from its tag must carry its own value. plutil is there because packing an iOS binding
+    already requires macOS; it also reads binary plists, should upstream ever ship one.
+  -->
+  <Target Name="_StageMinimumOSVersionProps" BeforeTargets="_GetPackageFiles">
+    <Exec Command="find &quot;$(MSBuildProjectDirectory)/$(FFmpegKitLibsDirectory)&quot; -path '*.xcframework/ios-*/*.framework/Info.plist' -exec plutil -extract MinimumOSVersion raw -o - {} \; | sort -t. -k1,1n -k2,2n -k3,3n | tail -1"
+          ConsoleToMSBuild="true"
+          StandardOutputImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_FFmpegKitIosMinimumOSVersion" />
+    </Exec>
+
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(_FFmpegKitIosMinimumOSVersion)', '^\d+(\.\d+){1,2}$'))"
+           Text="Could not read MinimumOSVersion from the frameworks in $(FFmpegKitLibsDirectory) (got '$(_FFmpegKitIosMinimumOSVersion)'); the FFMPEGKIT001 check needs it." />
+
+    <ItemGroup>
+      <_FFmpegKitMinimumOSVersionProps Include="&lt;Project&gt;" />
+      <_FFmpegKitMinimumOSVersionProps Include="  &lt;!-- Generated when this package was packed: the highest MinimumOSVersion its FFmpegKit frameworks declare. --&gt;" />
+      <_FFmpegKitMinimumOSVersionProps Include="  &lt;PropertyGroup&gt;" />
+      <_FFmpegKitMinimumOSVersionProps Include="    &lt;_FFmpegKitNetIosMinimumOSVersion&gt;$(_FFmpegKitIosMinimumOSVersion)&lt;/_FFmpegKitNetIosMinimumOSVersion&gt;" />
+      <_FFmpegKitMinimumOSVersionProps Include="  &lt;/PropertyGroup&gt;" />
+      <_FFmpegKitMinimumOSVersionProps Include="  &lt;Import Project=&quot;FFmpegKit.Net.iOS.MinimumOSVersion.targets&quot; /&gt;" />
+      <_FFmpegKitMinimumOSVersionProps Include="&lt;/Project&gt;" />
+    </ItemGroup>
+
+    <WriteLinesToFile File="$(IntermediateOutputPath)buildTransitive/$(PackageId).props"
+                      Lines="@(_FFmpegKitMinimumOSVersionProps)"
+                      Overwrite="true"
+                      WriteOnlyWhenDifferent="true" />
   </Target>
 
 </Project>

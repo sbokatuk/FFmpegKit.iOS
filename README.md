@@ -19,7 +19,7 @@ This repository contains .NET bindings on top of the FFmpegKit `.xcframework` bu
 
 Packages target `net8.0-ios18.0`, `net9.0-ios18.0` and `net10.0-ios26.0`.
 
-**Apps need iOS 15.0 or later** (`SupportedOSPlatformVersion` 15.0) from `8.1.3.1` on. That is the minimum the FFmpegKit 8.1.3 frameworks themselves declare — upstream raised it from 12.1, both in each framework's `MinimumOSVersion` and in the binaries' build version — so an app with a lower deployment target would embed frameworks that are not built for the older iOS versions it claims to support. `8.1.2.3` is the last version for iOS 12.2–14.x.
+**Apps need iOS 15.0 or later** (`SupportedOSPlatformVersion` 15.0) from `8.1.3.1` on. That is the minimum the FFmpegKit 8.1.3 frameworks themselves declare — upstream raised it from 12.1, both in each framework's `MinimumOSVersion` and in the binaries' build version — so an app with a lower deployment target would embed frameworks that are not built for the older iOS versions it claims to support. `8.1.2.3` is the last version for iOS 12.2–14.x. From `8.1.3.2` on, an app whose `SupportedOSPlatformVersion` is below that minimum gets build warning `FFMPEGKIT001` — see [Troubleshooting](#troubleshooting).
 
 Each .NET SDK's iOS workload supports only two target frameworks — the .NET 9 band ships `net8` and `net9`, the .NET 10 band ships `net9` and `net10` — so no single `dotnet pack` can produce all three. [`BuildNugets.sh`](build/BuildNugets.sh) packs once per band and [`build/merge-packages.py`](build/merge-packages.py) merges the `lib/` trees and nuspec dependency groups into one package per variant.
 
@@ -194,6 +194,8 @@ The package ships a `buildTransitive` target that defaults consuming apps (inclu
 
 `partial-static`, which the [macOS binding](https://github.com/sbokatuk/FFmpegKit.Mac) defaults to for the equivalent failure, is not usable on iOS — it produces duplicate-symbol link errors against `Microsoft.iOS.registrar.a`.
 
+**Build warning `FFMPEGKIT001`: SupportedOSPlatformVersion is below what the frameworks require.** The FFmpegKit frameworks in each package declare a minimum iOS version (15.0 from `8.1.3.1` on), and an app whose `SupportedOSPlatformVersion` is lower otherwise builds without complaint while claiming to support iOS versions the frameworks are not built for. The package reads that minimum from the frameworks when it is packed and warns app projects and app extensions about it, through a `buildTransitive` file — so apps that reference it only through `FFmpegKit.Net.<Variant>.Maui` are covered too. Class libraries are not warned, because their minimum does not decide what an app runs on. Raise `SupportedOSPlatformVersion` to the version in the message, or stay on a package version whose frameworks support your minimum (`8.1.2.3` for iOS 12.2–14.x). If you keep a lower minimum deliberately, add `FFMPEGKIT001` to `NoWarn`. [FFmpegKit.Android](https://github.com/sbokatuk/FFmpegKit.Android) uses the same code for its minimum-API check, so one `NoWarn` entry covers both platforms.
+
 **A net8 app using Shell hangs at launch on iOS 26.0.** The app shows a black screen at 100% CPU. It's a bug in `Microsoft.Maui.Controls`, seen in apps built with Xcode 26 and fixed in 9.0.110 by [dotnet/maui#31149](https://github.com/dotnet/maui/pull/31149). This package can't work around it, and 8.0.100, the last 8.0.x, doesn't have the fix. iOS 26.5 and 27.0 aren't affected. On net9, use Controls 9.0.110 or newer. On net8, subclass `ShellItemRenderer` and override `TabBarHidden` to forward only real changes, returning the subclass from `ShellRenderer.CreateShellItemRenderer`. Setting `UIDesignRequiresCompatibility` to `true` in `Info.plist` also works, but it changes the look of the whole app.
 
 ## Building
@@ -258,7 +260,7 @@ Then reconcile `Binding/ApiDefinitions.cs` and `Binding/StructsAndEnums.cs` into
 
 ## Tests
 
-**Package tests** run anywhere and inspect the packed `.nupkg` files — assembly present for every target framework, all eight xcframeworks with iOS device and simulator slices only, manifests consistent with the slices actually shipped, the GPL/LGPL split matching what the binaries contain, and nuspec metadata:
+**Package tests** run anywhere and inspect the packed `.nupkg` files — assembly present for every target framework, all eight xcframeworks with iOS device and simulator slices only, manifests consistent with the slices actually shipped, the GPL/LGPL split matching what the binaries contain, the `FFMPEGKIT001` minimum matching what the frameworks declare, and nuspec metadata:
 
 ```sh
 ./build/BuildNugets.sh 8.1.3.1-local.1       # produce ./artifacts first

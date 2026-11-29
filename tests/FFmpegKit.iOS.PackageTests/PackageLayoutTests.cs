@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace FFmpegKit.iOS.PackageTests;
 
@@ -251,6 +252,57 @@ public class PackageLayoutTests
             .ToList();
 
         Assert.Equal(Packages.ExpectedTargetFrameworks.OrderBy(t => t), dependencyGroups.OrderBy(t => t));
+    }
+
+    [Theory]
+    [MemberData(nameof(Packages.Variants), MemberType = typeof(Packages))]
+    public void Package_warns_apps_below_the_frameworks_minimum_ios_version(string variant)
+    {
+        using var package = Packages.OpenPackage(variant);
+        var id = Packages.PackageId(variant);
+
+        // The registrar default and the FFMPEGKIT001 check are auto-imported from two files named
+        // after the package; the check must not have displaced the registrar .targets.
+        Assert.True(
+            package.GetEntry($"buildTransitive/{id}.targets") is not null,
+            $"{id} is missing the registrar buildTransitive/{id}.targets.");
+
+        var check = ReadText(package, "buildTransitive/FFmpegKit.Net.iOS.MinimumOSVersion.targets");
+        Assert.Contains("FFMPEGKIT001", check, StringComparison.Ordinal);
+        Assert.Contains("_FFmpegKitNetIosMinimumOSVersion", check, StringComparison.Ordinal);
+
+        var props = ReadText(package, $"buildTransitive/{id}.props");
+        Assert.Contains("FFmpegKit.Net.iOS.MinimumOSVersion.targets", props, StringComparison.Ordinal);
+
+        var declared = Regex.Match(
+            props,
+            "<_FFmpegKitNetIosMinimumOSVersion>([^<]+)</_FFmpegKitNetIosMinimumOSVersion>");
+        Assert.True(declared.Success, $"{id}'s .props does not set _FFmpegKitNetIosMinimumOSVersion.");
+
+        // The value is read from the frameworks at pack time, so it must be exactly the highest
+        // MinimumOSVersion the payload's frameworks declare - lower would let apps through that the
+        // frameworks do not support, higher would warn apps that are fine.
+        using var payload = Packages.OpenNativePayload(package, variant, PayloadTargetFramework);
+        var highest = payload.Entries
+            .Where(e => e.FullName.EndsWith(".framework/Info.plist", StringComparison.Ordinal))
+            .Select(e => Regex.Match(
+                new StreamReader(e.Open()).ReadToEnd(),
+                @"<key>MinimumOSVersion</key>\s*<string>([^<]+)</string>"))
+            .Where(m => m.Success)
+            .Select(m => Version.Parse(m.Groups[1].Value))
+            .Max();
+
+        Assert.NotNull(highest);
+        Assert.Equal(highest, Version.Parse(declared.Groups[1].Value));
+    }
+
+    private static string ReadText(ZipArchive package, string entryName)
+    {
+        var entry = package.GetEntry(entryName);
+        Assert.True(entry is not null, $"The package is missing '{entryName}'.");
+
+        using var reader = new StreamReader(entry!.Open());
+        return reader.ReadToEnd();
     }
 
     [Theory]
