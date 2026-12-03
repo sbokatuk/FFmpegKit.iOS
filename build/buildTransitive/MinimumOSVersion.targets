@@ -1,0 +1,40 @@
+<Project>
+  <!--
+    Imported into consuming projects by the package's buildTransitive/<PackageId>.props, which is
+    generated at pack time and sets _FFmpegKitNetIosMinimumOSVersion to the highest
+    MinimumOSVersion the bundled frameworks declare (see _StageMinimumOSVersionProps in
+    FFmpegKit.iOS.csproj). It is read from the frameworks rather than written down here because
+    upstream decides it per release - 8.1.2 declared 12.1, 8.1.3 declares 15.0 - and the same
+    sources pack older lines from their tags.
+
+    Nothing else in the toolchain points the mismatch out: an app whose SupportedOSPlatformVersion
+    is below the frameworks' minimum builds, links and declares that lower MinimumOSVersion
+    without a single warning, while embedding frameworks that are not built for those iOS
+    versions. FFMPEGKIT001 surfaces it at build time. The code matches FFmpegKit.Android's
+    check for the same kind of mismatch (minSdk below the native libraries' 24), so an app
+    referencing both platforms through FFmpegKit.Net can suppress it with one NoWarn entry.
+
+    A warning, not an error, so an app that knowingly keeps a lower deployment target can add
+    FFMPEGKIT001 to NoWarn.
+
+    Defined in a file imported from .props rather than .targets: buildTransitive/<PackageId>.targets
+    is the registrar default (Registrar.targets), which stays exactly as it is. A target's
+    condition and body are evaluated when it runs, after the app project has set
+    SupportedOSPlatformVersion, so importing it early changes nothing.
+
+    Gated to apps and app extensions: a class library's SupportedOSPlatformVersion does not decide
+    what an app installs on (FFmpegKit.Net.<Variant>.Maui, for instance, targets the SDK default).
+    Skipped in the inner builds of a multi-RID build (_IsMultiRidBuild, set by the iOS SDK) so
+    the warning appears once rather than once per runtime identifier, and in design-time builds.
+    PrepareForBuild, as in the Android check, so it is reported even when a later step fails.
+  -->
+  <Target Name="_FFmpegKitNetIosMinimumOSVersionCheck"
+          BeforeTargets="PrepareForBuild"
+          Condition=" $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios' and ('$(OutputType)' == 'Exe' or '$(IsAppExtension)' == 'true') and '$(_IsMultiRidBuild)' != 'true' and '$(DesignTimeBuild)' != 'true' ">
+
+    <Warning Code="FFMPEGKIT001"
+             Condition=" '$(SupportedOSPlatformVersion)' != '' and '$(_FFmpegKitNetIosMinimumOSVersion)' != '' and $([MSBuild]::VersionLessThan('$(SupportedOSPlatformVersion)', '$(_FFmpegKitNetIosMinimumOSVersion)')) "
+             Text="FFmpegKit's native frameworks require iOS $(_FFmpegKitNetIosMinimumOSVersion) or later, but SupportedOSPlatformVersion is $(SupportedOSPlatformVersion): the app would claim to support iOS versions the frameworks are not built for. Raise SupportedOSPlatformVersion to $(_FFmpegKitNetIosMinimumOSVersion), use an FFmpegKit.Net.*.iOS version whose frameworks support your minimum, or add FFMPEGKIT001 to NoWarn." />
+
+  </Target>
+</Project>

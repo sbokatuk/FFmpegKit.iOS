@@ -4,7 +4,7 @@
 
 - .NET for iOS / .NET MAUI **binding** for the native FFmpegKit library. One project, `src/FFmpegKit.iOS`, produces all eight packages `FFmpegKit.Net.<Variant>.iOS` (`Audio|Full|FullGpl|Https|HttpsGpl|Min|MinGpl|Video`), selected with the `FFmpegKitBuildType` MSBuild property.
 - The natives are **not** built here and **not** committed. `arthenica/ffmpeg-kit` is archived with every release stripped of assets, `ffmpeg-kit-next` is source-only, and `ffmpegkit-maintained/ffmpeg` ships Android `.aar` only — so `build/FetchXcFrameworks.sh` downloads the xcframeworks from **`sk3llo/ffmpeg_kit_flutter`** releases (tag `<version>-<variant>`, e.g. `8.1.3-full-gpl`), the only source still publishing all eight iOS variants, and verifies every archive against that release's `checksums.json`.
-- Version = `<ffmpeg version>.<binding revision>` — `FFmpegKitNativeVersion` (8.1.3) + `FFmpegKitBindingRevision` (1) in `Directory.Build.props` → `8.1.3.1`. The first three components are what `FetchXcFrameworks.sh` downloads and what upstream tags. Not comparable with the Android repository's revisions.
+- Version = `<ffmpeg version>.<binding revision>` — `FFmpegKitNativeVersion` (8.1.3) + `FFmpegKitBindingRevision` (2) in `Directory.Build.props` → `8.1.3.2`. The first three components are what `FetchXcFrameworks.sh` downloads and what upstream tags. Not comparable with the Android repository's revisions.
 - Family: this is the iOS platform layer under `sbokatuk/FFMpegKit.Net`; `sbokatuk/FFmpegKit.Mac` is its mirror image over the same downloads; `sbokatuk/FFmpegKit.Android` binds a *different* native source.
 
 ## Build and verify
@@ -31,7 +31,7 @@ dotnet pack src/FFmpegKit.iOS/FFmpegKit.iOS.csproj -c Release \
 ## Layout
 
 - `src/FFmpegKit.iOS/` — `ApiDefinition.cs`, `Structs.cs` (the generated binding), `Additions/` (`FFmpegKit.Async.cs`, `FFprobeKit.Async.cs`, `Ergonomics.cs` — the hand-written C# ergonomics), `libs/<Variant>/` (fetched, untracked).
-- `build/` — `FetchXcFrameworks.sh`, `BuildNugets.sh`, `merge-packages.py`, `buildTransitive/Registrar.targets`, `check-upstream.sh` + `upstream.tsv` (what the drift watcher watches).
+- `build/` — `FetchXcFrameworks.sh`, `BuildNugets.sh`, `merge-packages.py`, `buildTransitive/Registrar.targets` and `buildTransitive/MinimumOSVersion.targets`, `check-upstream.sh` + `upstream.tsv` (what the drift watcher watches).
 - `tests/FFmpegKit.iOS.PackageTests`, `tests/FFmpegKit.iOS.DeviceTests`, `samples/FFmpegKit.iOS.Example` (deliberately **not** in `FFmpegKit.sln`), `docs/release-notes/`, `licenses/`, `artifacts/` (local NuGet feed, see `NuGet.config`).
 
 ## Conventions
@@ -52,7 +52,7 @@ dotnet pack src/FFmpegKit.iOS/FFmpegKit.iOS.csproj -c Release \
 
 ## Testing
 
-- Run `dotnet test tests/FFmpegKit.iOS.PackageTests` before any PR that touches packaging or the binding — it asserts per-TFM assemblies, all eight xcframeworks with iOS device+simulator slices only (by *shape*, never by slice name: upstream changed `ios-arm64_arm64e` to `ios-arm64` within 8.1.2), manifest/slice consistency, the licence split and nuspec metadata. Narrow it with `FFMPEGKIT_VARIANTS=Video`.
+- Run `dotnet test tests/FFmpegKit.iOS.PackageTests` before any PR that touches packaging or the binding — it asserts per-TFM assemblies, all eight xcframeworks with iOS device+simulator slices only (by *shape*, never by slice name: upstream changed `ios-arm64_arm64e` to `ios-arm64` within 8.1.2), manifest/slice consistency, no debug symbols, the licence split, the `FFMPEGKIT001` minimum matching the frameworks, and nuspec metadata. Narrow it with `FFMPEGKIT_VARIANTS=Video`.
 - Run the simulator smoke tests when touching `NativeReference`s, `Additions/` or the registrar targets — they are the only proof the frameworks link and load:
   ```sh
   ./.github/scripts/run-simulator-tests.sh Video 8.1.3.1-local.1 net10.0-ios26.0
@@ -63,6 +63,7 @@ dotnet pack src/FFmpegKit.iOS/FFmpegKit.iOS.csproj -c Release \
 
 - Never commit xcframeworks or anything under `src/FFmpegKit.iOS/libs/`. Never skip or weaken the `checksums.json` verification, and never keep the macOS slice or upstream's `dSYMs/` (shipped since 8.1.3) — `FetchXcFrameworks.sh` strips both and rewrites each xcframework's `Info.plist` (`AvailableLibraries`, `DebugSymbolsPath`) because neither is used by a `net*-ios` app yet both would be embedded once per target framework.
 - Never rename the `Ffmpegkit.Ios` namespace, and never root a namespace at `FFmpegKit`.
+- Never drop `FFMPEGKIT001` or hard-code its minimum: `_StageMinimumOSVersionProps` reads it from the frameworks being packed and generates `buildTransitive/<PackageId>.props`, which imports `MinimumOSVersion.targets`. Keep the check out of the registrar `.targets`, keep it gated to apps and app extensions, and keep the code identical to FFmpegKit.Android's minimum-API warning.
 - Never remove or alter the `buildTransitive` `Registrar.targets` packing without proof on a real device. It defaults consuming apps to `Registrar=dynamic` because .NET 9's managed-static device default crashes with a missing `ObjCRuntime.__Registrar__` (dotnet/macios#22071); `partial-static` — the Mac repository's fix — produces duplicate-symbol link errors on iOS, and NativeAOT apps must choose their own registrar.
 - Never let the licence split drift: `-Gpl` variants are `MIT AND GPL-3.0-only` (x264/x265/xvid/vidstab), the rest `MIT AND LGPL-3.0-only`, and both texts ship under `licenses/`. PackageTests enforce it by checking for x264 in each variant's `libavcodec`.
 - Never unpin the TFM platform versions (they name `lib/<tfm>/`) and never pack a band with the wrong SDK. Never hand-edit a merged package — fix `build/merge-packages.py`.
