@@ -79,9 +79,11 @@ jobs:
       - name: Push to nuget.org
         run: |
           # Symbol packages are pushed automatically alongside each matching .nupkg.
+          # --timeout covers the whole command, not each package; see release.yml for why 2700.
           dotnet nuget push "artifacts/*.nupkg" \
             --source https://api.nuget.org/v3/index.json \
             --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" \
+            --timeout 2700 \
             --skip-duplicate
 
       - name: Summarise
