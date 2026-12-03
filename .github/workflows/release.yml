@@ -134,11 +134,16 @@ jobs:
         with:
           user: ${{ secrets.NUGET_USER }}
 
+      # --timeout bounds the whole command, every package together, not each push. Its default of
+      # 300 s left FFmpegKit.Mac 8.1.3.2 half-published, when nuget.org took 295 s to accept one
+      # package and the cut-off fell four seconds into the next. 45 minutes stays inside the hour
+      # the login step's key is valid for, and --skip-duplicate makes a re-run finish what is left.
       - name: Push to nuget.org
         run: |
           dotnet nuget push "artifacts/*.nupkg" \
             --source https://api.nuget.org/v3/index.json \
             --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" \
+            --timeout 2700 \
             --skip-duplicate
 
       - name: Compose release notes
